@@ -26,21 +26,28 @@ const AdminDashboard = () => {
   const [editTask, setEditTask]     = useState(null);
   const [search, setSearch]         = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [page, setPage]   = useState(1);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const PAGE_LIMIT = 10;
 
-  const loadTasks = async () => {
+  const loadTasks = async (p = page) => {
     try {
-      const { data } = await fetchAllTasks();
-      setTasks(data);
+      const { data } = await fetchAllTasks(p, PAGE_LIMIT);
+      setTasks(data.data);
+      setTotal(data.total);
+      setPages(data.pages);
+      setPage(data.page);
     } catch {
       alert('Failed to load tasks');
     }
   };
 
   // eslint-disable-next-line
-  useEffect(() => { loadTasks(); }, []);
+  useEffect(() => { loadTasks(1); }, []);
 
   const stats = {
-    total:     tasks.length,
+    total:     total,
     open:      tasks.filter((t) => t.status === 'Open').length,
     submitted: tasks.filter((t) => t.status === 'Submitted').length,
     approved:  tasks.filter((t) => t.status === 'Approved').length,
@@ -156,7 +163,43 @@ const AdminDashboard = () => {
             </div>
           </div>
 
-          <TasksTable tasks={filteredTasks} onEdit={setEditTask} onRefresh={loadTasks} />
+          <TasksTable tasks={filteredTasks} onEdit={setEditTask} onRefresh={() => loadTasks(page)} />
+
+          {/* Pagination controls */}
+          {pages > 1 && (
+            <div className="flex items-center justify-between px-1 pt-4 mt-2 border-t"
+              style={{ borderColor: 'rgba(255,255,255,0.07)' }}>
+              <span className="text-[12px]" style={{ color: '#4B5563', fontFamily: 'Inter, sans-serif' }}>
+                Page {page} of {pages} &nbsp;·&nbsp; {total} tasks total
+              </span>
+              <div className="flex gap-2">
+                <button
+                  disabled={page <= 1}
+                  onClick={() => loadTasks(page - 1)}
+                  className="px-3 py-1.5 rounded-lg text-[12px] font-medium border cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                  style={{
+                    background: 'rgba(255,255,255,0.04)',
+                    color: '#E5E2E1',
+                    borderColor: 'rgba(255,255,255,0.1)',
+                    fontFamily: 'Inter, sans-serif',
+                  }}>
+                  ← Prev
+                </button>
+                <button
+                  disabled={page >= pages}
+                  onClick={() => loadTasks(page + 1)}
+                  className="px-3 py-1.5 rounded-lg text-[12px] font-medium border cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                  style={{
+                    background: 'rgba(255,255,255,0.04)',
+                    color: '#E5E2E1',
+                    borderColor: 'rgba(255,255,255,0.1)',
+                    fontFamily: 'Inter, sans-serif',
+                  }}>
+                  Next →
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </main>
 

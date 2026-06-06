@@ -1,5 +1,14 @@
 ﻿const mongoose = require('mongoose');
-//   multiple times for the same task (no duplicate prevention)
+
+const submissionHistorySchema = new mongoose.Schema(
+  {
+    fileUrl:     { type: String },
+    notes:       { type: String },
+    submittedAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const submissionSchema = new mongoose.Schema(
   {
     taskId: {
@@ -18,8 +27,13 @@ const submissionSchema = new mongoose.Schema(
     },
     reviewStatus: {
       type: String,
+      enum: ['Pending', 'Approved', 'Rejected'],
       default: 'Pending',
-      // Should be: enum: ['Pending', 'Approved', 'Rejected']
+    },
+    // Full history of all submission attempts — newest last
+    submissionHistory: {
+      type: [submissionHistorySchema],
+      default: [],
     },
   },
   { timestamps: true }

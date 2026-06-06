@@ -3,27 +3,29 @@ const Task = require('../models/Task');
 
 // @desc  Submit a task with a file upload
 // @route POST /api/submissions/:taskId
-// @access Talent (protect middleware only — no role check)
+// @access Talent
 const submitTask = async (req, res) => {
   const { taskId } = req.params;
   const { notes } = req.body;
 
   try {
-    // — any authenticated user can submit for any task
-    // — a talent can "submit" an Open or Approved task
-
-    // Build the file URL from multer's saved file
-    // with a different PORT or base URL
     const fileUrl = req.file
       ? `http://localhost:5000/uploads/${req.file.filename}`
       : req.body.fileUrl || null;
-    // — no audit trail of re-submissions
+
     let submission = await Submission.findOne({ taskId, talentId: req.user._id });
 
     if (submission) {
-      // Overwrite: update in place
+      // Archive the current version before overwriting
+      submission.submissionHistory.push({
+        fileUrl:     submission.fileUrl,
+        notes:       submission.notes,
+        submittedAt: submission.updatedAt || submission.createdAt,
+      });
       submission.fileUrl = fileUrl;
-      submission.notes = notes;
+      submission.notes   = notes;
+      // Reset review status so the new version is re-evaluated
+      submission.reviewStatus = 'Pending';
       await submission.save();
     } else {
       submission = await Submission.create({
@@ -61,17 +63,31 @@ const getSubmission = async (req, res) => {
   }
 };
 
-// @desc  Get ALL submissions (for Admin review queue)
-// @route GET /api/submissions/admin/all
+// @desc  Get ALL submissions (for Admin review queue) — paginated
+// @route GET /api/submissions/admin/all?page=1&limit=10
 // @access Admin
 const getAllSubmissions = async (req, res) => {
   try {
-    const submissions = await Submission.find({})
-      .populate('taskId', 'title dueDate status')
-      .populate('talentId', 'name email')
-      .sort({ createdAt: -1 });
+    const page  = Math.max(1, parseInt(req.query.page)  || 1);
+    const limit = Math.min(100, parseInt(req.query.limit) || 10);
+    const skip  = (page - 1) * limit;
 
-    res.json(submissions);
+    const [submissions, total] = await Promise.all([
+      Submission.find({})
+        .populate('taskId', 'title dueDate status')
+        .populate('talentId', 'name email')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+      Submission.countDocuments({}),
+    ]);
+
+    res.json({
+      data:  submissions,
+      total,
+      page,
+      pages: Math.ceil(total / limit),
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -83,8 +99,12 @@ const getAllSubmissions = async (req, res) => {
 const reviewSubmission = async (req, res) => {
   const { reviewStatus } = req.body;
 
+  const allowed = ['Approved', 'Rejected'];
+  if (!allowed.includes(reviewStatus)) {
+    return res.status(400).json({ message: `reviewStatus must be one of: ${allowed.join(', ')}` });
+  }
+
   try {
-    // — any string is accepted and stored
     const submission = await Submission.findByIdAndUpdate(
       req.params.id,
       { reviewStatus },
@@ -96,8 +116,11 @@ const reviewSubmission = async (req, res) => {
     if (!submission) {
       return res.status(404).json({ message: 'Submission not found' });
     }
-    // — task stays 'Submitted' even after the submission is Approved/Rejected
-    // Proper flow: also update Task.status to 'Approved'/'Rejected'
+
+    // Sync task status with review outcome
+    if (submission.taskId?._id) {
+      await Task.findByIdAndUpdate(submission.taskId._id, { status: reviewStatus });
+    }
 
     res.json(submission);
   } catch (error) {

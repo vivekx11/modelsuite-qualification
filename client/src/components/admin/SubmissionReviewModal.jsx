@@ -9,6 +9,12 @@ const REVIEW_STATUS_CLASS = {
 const SubmissionReviewModal = ({ submission, onClose, onReviewed }) => {
 
   const handleReview = async (status) => {
+    if (status === 'Rejected') {
+      const confirmed = window.confirm(
+        `Reject this submission from ${submission.talentId?.name || 'this talent'}? This will mark the task as Rejected.`
+      );
+      if (!confirmed) return;
+    }
     try {
       await reviewSubmission(submission._id, status);
       onReviewed();

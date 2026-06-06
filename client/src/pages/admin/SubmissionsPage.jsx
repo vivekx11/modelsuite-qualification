@@ -12,18 +12,25 @@ const REVIEW_STATUS_CLASS = {
 const SubmissionsPage = () => {
   const [submissions, setSubmissions] = useState([]);
   const [reviewTarget, setReviewTarget] = useState(null);
+  const [page, setPage]   = useState(1);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const PAGE_LIMIT = 10;
 
-  const loadSubmissions = async () => {
+  const loadSubmissions = async (p = page) => {
     try {
-      const { data } = await fetchAllSubmissions();
-      setSubmissions(data);
+      const { data } = await fetchAllSubmissions(p, PAGE_LIMIT);
+      setSubmissions(data.data);
+      setTotal(data.total);
+      setPages(data.pages);
+      setPage(data.page);
     } catch {
       alert('Failed to load submissions');
     }
   };
 
   // eslint-disable-next-line
-  useEffect(() => { loadSubmissions(); }, []);
+  useEffect(() => { loadSubmissions(1); }, []);
   const pending  = submissions.filter((s) => s.reviewStatus === 'Pending').length;
   const approved = submissions.filter((s) => s.reviewStatus === 'Approved').length;
   const rejected = submissions.filter((s) => s.reviewStatus === 'Rejected').length;
@@ -46,7 +53,7 @@ const SubmissionsPage = () => {
         {/* Stats */}
         <div className="grid grid-cols-4 gap-4 mb-7">
           {[
-            { label: 'Total',    value: submissions.length, color: 'text-text-primary' },
+            { label: 'Total',    value: total,    color: 'text-text-primary' },
             { label: 'Pending',  value: pending,            color: 'text-info'         },
             { label: 'Approved', value: approved,           color: 'text-success'      },
             { label: 'Rejected', value: rejected,           color: 'text-danger'       },
@@ -64,7 +71,7 @@ const SubmissionsPage = () => {
             <h2 className="text-[16px] font-semibold text-text-primary">All Submissions</h2>
             
             <span className="text-[12px] text-text-faint bg-bg-input border border-border px-2.5 py-1 rounded-full">
-              {submissions.length} total
+              {total} total
             </span>
           </div>
 
@@ -154,13 +161,36 @@ const SubmissionsPage = () => {
             </div>
           )}
         </div>
+
+        {/* Pagination controls */}
+        {pages > 1 && (
+          <div className="flex items-center justify-between mt-4">
+            <span className="text-[13px] text-text-faint">
+              Page {page} of {pages} &nbsp;·&nbsp; {total} submissions total
+            </span>
+            <div className="flex gap-2">
+              <button
+                disabled={page <= 1}
+                onClick={() => loadSubmissions(page - 1)}
+                className="px-4 py-1.5 bg-bg-card border border-border rounded-lg text-[13px] text-text-muted font-medium cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed hover:bg-bg-hover transition-colors font-sans">
+                ← Prev
+              </button>
+              <button
+                disabled={page >= pages}
+                onClick={() => loadSubmissions(page + 1)}
+                className="px-4 py-1.5 bg-bg-card border border-border rounded-lg text-[13px] text-text-muted font-medium cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed hover:bg-bg-hover transition-colors font-sans">
+                Next →
+              </button>
+            </div>
+          </div>
+        )}
       </main>
 
       {reviewTarget && (
         <SubmissionReviewModal
           submission={reviewTarget}
           onClose={() => setReviewTarget(null)}
-          onReviewed={() => { setReviewTarget(null); loadSubmissions(); }}
+          onReviewed={() => { setReviewTarget(null); loadSubmissions(page); }}
         />
       )}
     </div>
